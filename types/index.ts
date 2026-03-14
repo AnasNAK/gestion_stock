@@ -1,5 +1,3 @@
-// Types TypeScript pour l'application de gestion de stock
-
 export interface User {
   id: string
   name: string
@@ -13,60 +11,98 @@ export interface User {
 export interface Product {
   id: string
   name: string
-  description?: string
-  buy_price: number
-  stock_qty: number
-  min_stock_alert: number
+  description?: string | null
+  buyPrice: number // Match Prisma schema
+  stockQty: number // Match Prisma schema
+  min_stock_alert?: number // Match Prisma schema
   category?: string
   barcode?: string
-  created_at: Date
-  updated_at: Date
+  createdAt: Date // Match Prisma schema
+  updatedAt: Date // Match Prisma schema
 }
 
 export interface Sale {
   id: string
-  client_name?: string
+  clientName?: string // Match Prisma schema
   client_phone?: string
-  user_id?: string
-  sale_date: Date
-  total_buy: number
-  total_sell: number
+  userId?: string // Match Prisma schema
+  date: Date // Match Prisma schema (renamed from sale_date)
+  totalBuy: number // Match Prisma schema
+  totalSell: number // Match Prisma schema
   profit: number
-  status: "completed" | "pending" | "cancelled"
   notes?: string
-  user?: User
-  sale_items?: SaleItem[]
+  user?: {
+    name: string
+    email: string
+  }
+  items?: SaleItem[] // Match Prisma schema (renamed from sale_items)
+}
+
+export interface SalePaginationParams {
+  page?: number
+  perPage?: number
+  searchQuery?: string
+  dateFrom?: string
+  dateTo?: string
+}
+
+export interface PaginatedSales {
+  sales: Sale[]
+  totalCount: number
+  totalPages: number
+  currentPage: number
+  hasNextPage: boolean
+  hasPrevPage: boolean
 }
 
 export interface SaleItem {
   id: string
-  sale_id: string
-  product_id: string
+  saleId: string // Match Prisma schema
+  productId: string // Match Prisma schema
   quantity: number
-  unit_buy_price: number
-  unit_sell_price: number
+  unitBuyPrice: number // Match Prisma schema
+  unitSellPrice: number // Match Prisma schema
+  totalBuy: number // Match Prisma schema
+  totalSell: number // Match Prisma schema
+  product?: {
+    name: string
+    description: string | null
+  }
+}
+
+// Create Sale Input type (for form submission)
+export interface CreateSaleInput {
+  client_name?: string
+  sale_items: {
+    product_id: string
+    quantity: number
+    unit_buy_price: number
+    unit_sell_price: number
+    total_buy: number
+    total_sell: number
+  }[]
   total_buy: number
   total_sell: number
-  product?: Product
+  profit: number
 }
 
 export interface Invoice {
   id: string
-  sale_id: string
+  saleId: string // Match Prisma schema
   invoice_number: string
-  pdf_url?: string
-  generated_at: Date
+  pdfUrl?: string // Match Prisma schema
+  generatedAt: Date // Match Prisma schema
   sale?: Sale
 }
 
 export interface StockMovement {
   id: string
-  product_id: string
-  movement_type: "BUY" | "SELL" | "ADJUST"
+  productId: string // Match Prisma schema
+  movementType: "BUY" | "SELL" | "ADJUST" // Match Prisma schema
   quantity: number
   reason?: string
-  user_id?: string
-  created_at: Date
+  userId?: string // Match Prisma schema
+  createdAt: Date // Match Prisma schema
   product?: Product
   user?: User
 }

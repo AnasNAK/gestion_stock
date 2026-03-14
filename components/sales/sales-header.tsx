@@ -2,63 +2,91 @@
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Plus, Search, Filter, Download, Calendar } from "lucide-react"
-import { useState } from "react"
-import Link from "next/link"
+import { Plus, Search, Filter, Download, Calendar, X } from "lucide-react"
+import { Card, CardContent } from "@/components/ui/card"
 
-export function SalesHeader() {
-  const [searchTerm, setSearchTerm] = useState("")
-  const [statusFilter, setStatusFilter] = useState("all")
+interface SalesHeaderProps {
+  searchTerm: string
+  setSearchTerm: (value: string) => void
+  dateFrom: string
+  setDateFrom: (value: string) => void
+  dateTo: string
+  setDateTo: (value: string) => void
+  onExportSales: () => void
+}
+
+export function SalesHeader({ 
+  searchTerm, 
+  setSearchTerm, 
+  dateFrom, 
+  setDateFrom, 
+  dateTo, 
+  setDateTo, 
+  onExportSales 
+}: SalesHeaderProps) {
+  const clearFilters = () => {
+    setSearchTerm("");
+    setDateFrom("");
+    setDateTo("");
+  };
 
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex flex-1 gap-4">
-        {/* Recherche */}
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            placeholder="Rechercher une vente..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-10"
-          />
-        </div>
+    <Card>
+      <CardContent className="pt-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-1 gap-4 flex-wrap">
+            {/* Search */}
+            <div className="relative flex-1 min-w-64">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <Input
+                placeholder="Rechercher par client ou ID..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-10"
+              />
+            </div>
 
-        {/* Filtre par statut */}
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-48">
-            <Filter className="w-4 h-4 mr-2" />
-            <SelectValue placeholder="Statut" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Tous les statuts</SelectItem>
-            <SelectItem value="completed">Terminées</SelectItem>
-            <SelectItem value="pending">En attente</SelectItem>
-            <SelectItem value="cancelled">Annulées</SelectItem>
-          </SelectContent>
-        </Select>
+            {/* Date From */}
+            <div className="flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-gray-600" />
+              <Input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="w-40"
+                placeholder="Date début"
+              />
+            </div>
 
-        {/* Filtre par date */}
-        <Button variant="outline" className="gap-2 bg-transparent">
-          <Calendar className="w-4 h-4" />
-          Cette semaine
-        </Button>
-      </div>
+            {/* Date To */}
+            <Input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="w-40"
+              placeholder="Date fin"
+            />
 
-      {/* Actions */}
-      <div className="flex gap-2">
-        <Button variant="outline" size="sm" className="gap-2 bg-transparent">
-          <Download className="w-4 h-4" />
-          Exporter
-        </Button>
-        <Link href="/ventes/nouvelle">
-          <Button className="gap-2">
-            <Plus className="w-4 h-4" />
-            Nouvelle Vente
+            {/* Clear filters */}
+            {(searchTerm || dateFrom || dateTo) && (
+              <Button
+                variant="outline"
+                onClick={clearFilters}
+                className="gap-2"
+              >
+                <X className="w-4 h-4" />
+                Effacer
+              </Button>
+            )}
+          </div>
+
+          {/* Export */}
+          <Button variant="outline" onClick={onExportSales} className="gap-2">
+            <Download className="w-4 h-4" />
+            Exporter CSV
           </Button>
-        </Link>
-      </div>
-    </div>
+        </div>
+      </CardContent>
+    </Card>
   )
 }

@@ -169,7 +169,7 @@ export const createProduct = async (
       await prisma.stockMovement.create({
         data: {
           productId: product.id,
-          movementType: "ADJUST",
+          movementType: "BUY",
           quantity: stockQty,
           userId: session.user?.id || null,
         },

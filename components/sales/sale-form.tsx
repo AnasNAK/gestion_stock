@@ -4,12 +4,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { ArrowLeft, Save, ShoppingCart, Plus, Minus, Trash2, User, Calculator } from "lucide-react"
-import { useState } from "react"
+import { ArrowLeft, Save, ShoppingCart, Plus, Minus, Trash2, User, Calculator, Search } from "lucide-react"
+import { useState, useMemo } from "react"
 import Link from "next/link"
-import type { Product } from "@/types"
+import { createSale } from "@/lib/actions/sale-actions"
+import { searchProducts } from "@/lib/actions/product-actions"
+import { useRouter } from "next/navigation"
+import { toast } from "sonner"
+import { Product, CreateSaleInput } from "@/types"
 
 interface SaleFormProps {
   products: Product[]
@@ -21,14 +24,57 @@ interface SaleItem {
   sellPrice: number
 }
 
-export function SaleForm({ products }: SaleFormProps) {
+export function SaleForm({ products: initialProducts }: SaleFormProps) {
+  const router = useRouter()
   const [clientName, setClientName] = useState("")
-  const [clientPhone, setClientPhone] = useState("")
   const [saleItems, setSaleItems] = useState<SaleItem[]>([])
   const [selectedProductId, setSelectedProductId] = useState("")
+  const [productSearch, setProductSearch] = useState("")
+  const [isProductSelectOpen, setIsProductSelectOpen] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [searchResults, setSearchResults] = useState<Product[]>([])
+  const [isSearching, setIsSearching] = useState(false)
+
+  // Handle product search
+  const handleProductSearch = async (query: string) => {
+    setProductSearch(query)
+    setIsProductSelectOpen(true)
+
+    if (!query.trim()) {
+      setSearchResults([])
+      return
+    }
+
+    setIsSearching(true)
+    try {
+      const results = await searchProducts(query)
+      setSearchResults(results.filter(product => product.stockQty > 0))
+    } catch (error) {
+      console.error("Error searching products:", error)
+      setSearchResults([])
+    } finally {
+      setIsSearching(false)
+    }
+  }
+
+  // Get products to display (search results or initial products)
+  const filteredProducts = useMemo(() => {
+    if (productSearch.trim() && searchResults.length > 0) {
+      return searchResults
+    }
+    
+    if (productSearch.trim() && searchResults.length === 0 && !isSearching) {
+      return []
+    }
+    
+    return initialProducts.filter(product => product.stockQty > 0)
+  }, [initialProducts, searchResults, productSearch, isSearching])
+
+  const selectedProduct = searchResults.find(p => p.id === selectedProductId) || 
+                      initialProducts.find(p => p.id === selectedProductId)
 
   const addProduct = () => {
-    const product = products.find((p) => p.id === selectedProductId)
+    const product = selectedProduct
     if (!product) return
 
     const existingItem = saleItems.find((item) => item.product.id === product.id)
@@ -42,11 +88,14 @@ export function SaleForm({ products }: SaleFormProps) {
         {
           product,
           quantity: 1,
-          sellPrice: product.buy_price * 1.3, // Marge de 30% par défaut
+          sellPrice: product.buyPrice * 1.3, // 30% markup by default
         },
       ])
     }
     setSelectedProductId("")
+    setProductSearch("")
+    setIsProductSelectOpen(false)
+    setSearchResults([])
   }
 
   const updateQuantity = (productId: string, quantity: number) => {
@@ -65,10 +114,54 @@ export function SaleForm({ products }: SaleFormProps) {
     setSaleItems(saleItems.filter((item) => item.product.id !== productId))
   }
 
-  const totalBuy = saleItems.reduce((sum, item) => sum + item.product.buy_price * item.quantity, 0)
+  const totalBuy = saleItems.reduce((sum, item) => sum + item.product.buyPrice * item.quantity, 0)
   const totalSell = saleItems.reduce((sum, item) => sum + item.sellPrice * item.quantity, 0)
   const totalProfit = totalSell - totalBuy
   const marginPercent = totalSell > 0 ? ((totalProfit / totalSell) * 100).toFixed(1) : "0"
+
+  const handleSubmit = async (shouldPrint = false) => {
+    if (saleItems.length === 0) {
+      toast.error("Veuillez ajouter au moins un produit à la vente")
+      return
+    }
+
+    setIsSubmitting(true)
+
+    try {
+      // Convert form data to match CreateSaleInput type
+      const saleData: CreateSaleInput = {
+        client_name: clientName.trim() || undefined,
+        sale_items: saleItems.map(item => ({
+          product_id: item.product.id,
+          quantity: item.quantity,
+          unit_buy_price: item.product.buyPrice,
+          unit_sell_price: item.sellPrice,
+          total_buy: item.product.buyPrice * item.quantity,
+          total_sell: item.sellPrice * item.quantity
+        })),
+        total_buy: totalBuy,
+        total_sell: totalSell,
+        profit: totalProfit
+      }
+
+      const result = await createSale(saleData, shouldPrint)
+
+      if (result.success) {
+        toast.success("Vente enregistrée avec succès!")
+        if (shouldPrint && result.invoiceUrl) {
+          window.open(result.invoiceUrl, '_blank')
+        }
+        router.push("/ventes")
+      } else {
+        toast.error(result.error || "Erreur lors de l'enregistrement de la vente")
+      }
+    } catch (error) {
+      toast.error("Erreur inattendue lors de l'enregistrement")
+      console.error("Sale submission error:", error)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -86,7 +179,7 @@ export function SaleForm({ products }: SaleFormProps) {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Informations client */}
+        {/* Client Information */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -104,19 +197,10 @@ export function SaleForm({ products }: SaleFormProps) {
                 onChange={(e) => setClientName(e.target.value)}
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="client_phone">Téléphone</Label>
-              <Input
-                id="client_phone"
-                placeholder="+33 1 23 45 67 89"
-                value={clientPhone}
-                onChange={(e) => setClientPhone(e.target.value)}
-              />
-            </div>
           </CardContent>
         </Card>
 
-        {/* Résumé de la vente */}
+        {/* Sale Summary */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -152,16 +236,25 @@ export function SaleForm({ products }: SaleFormProps) {
             <CardTitle>Actions</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Button className="w-full gap-2" disabled={saleItems.length === 0}>
+            <Button 
+              className="w-full gap-2" 
+              disabled={saleItems.length === 0 || isSubmitting}
+              onClick={() => handleSubmit(false)}
+            >
               <Save className="w-4 h-4" />
-              Enregistrer la vente
+              {isSubmitting ? "Enregistrement..." : "Enregistrer la vente"}
             </Button>
-            <Button variant="outline" className="w-full gap-2 bg-transparent" disabled={saleItems.length === 0}>
+            <Button 
+              variant="outline" 
+              className="w-full gap-2 bg-transparent" 
+              disabled={saleItems.length === 0 || isSubmitting}
+              onClick={() => handleSubmit(true)}
+            >
               <ShoppingCart className="w-4 h-4" />
               Enregistrer et imprimer
             </Button>
             <Link href="/ventes">
-              <Button variant="outline" className="w-full bg-transparent">
+              <Button variant="outline" className="w-full bg-transparent" disabled={isSubmitting}>
                 Annuler
               </Button>
             </Link>
@@ -169,28 +262,70 @@ export function SaleForm({ products }: SaleFormProps) {
         </Card>
       </div>
 
-      {/* Sélection de produits */}
+      {/* Product Selection */}
       <Card>
         <CardHeader>
           <CardTitle>Ajouter des Produits</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="flex gap-4">
-            <Select value={selectedProductId} onValueChange={setSelectedProductId}>
-              <SelectTrigger className="flex-1">
-                <SelectValue placeholder="Sélectionner un produit" />
-              </SelectTrigger>
-              <SelectContent>
-                {products
-                  .filter((product) => product.stock_qty > 0)
-                  .map((product) => (
-                    <SelectItem key={product.id} value={product.id}>
-                      {product.name} - Stock: {product.stock_qty} - {product.buy_price.toLocaleString("fr-FR")} MAD
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
-            <Button onClick={addProduct} disabled={!selectedProductId} className="gap-2">
+            <div className="flex-1 relative">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
+                <Input
+                  placeholder="Rechercher un produit..."
+                  value={productSearch}
+                  onChange={(e) => handleProductSearch(e.target.value)}
+                  onFocus={() => setIsProductSelectOpen(true)}
+                  className="pl-10"
+                />
+              </div>
+              
+              {isProductSelectOpen && (
+                <div className="absolute z-50 w-full mt-1 bg-background border rounded-md shadow-lg max-h-60 overflow-auto">
+                  {isSearching ? (
+                    <div className="p-3 text-muted-foreground text-center">
+                      Recherche en cours...
+                    </div>
+                  ) : filteredProducts.length > 0 ? (
+                    filteredProducts.map((product) => (
+                      <div
+                        key={product.id}
+                        className="p-3 hover:bg-muted cursor-pointer border-b last:border-b-0"
+                        onClick={() => {
+                          setSelectedProductId(product.id)
+                          setProductSearch(product.name)
+                          setIsProductSelectOpen(false)
+                        }}
+                      >
+                        <div className="font-medium">{product.name}</div>
+                        <div className="text-sm text-muted-foreground">
+                          Stock: {product.stockQty} - {product.buyPrice.toLocaleString("fr-FR")} MAD
+                        </div>
+                        {product.description && (
+                          <div className="text-xs text-muted-foreground mt-1">
+                            {product.description}
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  ) : productSearch.trim() ? (
+                    <div className="p-3 text-muted-foreground text-center">
+                      Aucun produit trouvé pour "{productSearch}"
+                    </div>
+                  ) : (
+                    <div className="p-3 text-muted-foreground text-center">
+                      Tapez pour rechercher des produits
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+            <Button 
+              onClick={addProduct} 
+              disabled={!selectedProductId} 
+              className="gap-2"
+            >
               <Plus className="w-4 h-4" />
               Ajouter
             </Button>
@@ -198,7 +333,7 @@ export function SaleForm({ products }: SaleFormProps) {
         </CardContent>
       </Card>
 
-      {/* Liste des produits */}
+      {/* Selected Products List */}
       {saleItems.length > 0 && (
         <Card>
           <CardHeader>
@@ -221,7 +356,7 @@ export function SaleForm({ products }: SaleFormProps) {
                 <TableBody>
                   {saleItems.map((item) => {
                     const totalItemSell = item.sellPrice * item.quantity
-                    const totalItemBuy = item.product.buy_price * item.quantity
+                    const totalItemBuy = item.product.buyPrice * item.quantity
                     const itemProfit = totalItemSell - totalItemBuy
 
                     return (
@@ -229,10 +364,10 @@ export function SaleForm({ products }: SaleFormProps) {
                         <TableCell>
                           <div>
                             <p className="font-medium">{item.product.name}</p>
-                            <p className="text-sm text-muted-foreground">Stock: {item.product.stock_qty}</p>
+                            <p className="text-sm text-muted-foreground">Stock: {item.product.stockQty}</p>
                           </div>
                         </TableCell>
-                        <TableCell>{item.product.buy_price.toLocaleString("fr-FR")} MAD</TableCell>
+                        <TableCell>{item.product.buyPrice.toLocaleString("fr-FR")} MAD</TableCell>
                         <TableCell>
                           <div className="flex items-center gap-2">
                             <Button
@@ -249,7 +384,7 @@ export function SaleForm({ products }: SaleFormProps) {
                               size="icon"
                               className="h-8 w-8 bg-transparent"
                               onClick={() => updateQuantity(item.product.id, item.quantity + 1)}
-                              disabled={item.quantity >= item.product.stock_qty}
+                              disabled={item.quantity >= item.product.stockQty}
                             >
                               <Plus className="w-3 h-3" />
                             </Button>
@@ -290,6 +425,14 @@ export function SaleForm({ products }: SaleFormProps) {
             </div>
           </CardContent>
         </Card>
+      )}
+
+      {/* Click outside to close dropdown */}
+      {isProductSelectOpen && (
+        <div 
+          className="fixed inset-0 z-40" 
+          onClick={() => setIsProductSelectOpen(false)}
+        />
       )}
     </div>
   )

@@ -3,131 +3,192 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { MoreHorizontal, Eye, Printer, Edit, Trash2, ShoppingCart, Plus } from "lucide-react"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import type { Sale } from "@/types"
+import { MoreHorizontal, Eye, Printer, Edit, Trash2, ShoppingCart, Plus, Loader2, ChevronLeft, ChevronRight } from "lucide-react"
+import type { Sale, PaginatedSales } from "@/types"
 
 interface SalesTableProps {
-  sales: Sale[]
+  salesData: PaginatedSales
+  loading: boolean
+  searchTerm: string
+  dateFrom: string
+  dateTo: string
+  onFetchSaleDetail: (saleId: string) => Promise<void>
+  onPageChange: (page: number) => void
+  router: any // You might want to type this properly
 }
 
-export function SalesTable({ sales }: SalesTableProps) {
-  const getStatusBadge = (status: Sale["status"]) => {
-    switch (status) {
-      case "completed":
-        return (
-          <Badge variant="default" className="bg-green-100 text-green-800">
-            Terminée
-          </Badge>
-        )
-      case "pending":
-        return (
-          <Badge variant="secondary" className="bg-yellow-100 text-yellow-800">
-            En attente
-          </Badge>
-        )
-      case "cancelled":
-        return <Badge variant="destructive">Annulée</Badge>
-      default:
-        return <Badge variant="outline">Inconnue</Badge>
-    }
-  }
+// Pagination Component
+function Pagination({ 
+  currentPage, 
+  totalPages, 
+  onPageChange, 
+  hasNextPage, 
+  hasPrevPage 
+}: {
+  currentPage: number;
+  totalPages: number;
+  onPageChange: (page: number) => void;
+  hasNextPage: boolean;
+  hasPrevPage: boolean;
+}) {
+  if (totalPages <= 1) return null;
+
+  return (
+    <div className="flex items-center justify-between px-2">
+      <div className="flex items-center gap-2">
+        <span className="text-sm text-gray-600">
+          Page {currentPage} sur {totalPages}
+        </span>
+      </div>
+      <div className="flex items-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => onPageChange(currentPage - 1)}
+          disabled={!hasPrevPage}
+          className="gap-2"
+        >
+          <ChevronLeft className="w-4 h-4" />
+          Précédent
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => onPageChange(currentPage + 1)}
+          disabled={!hasNextPage}
+          className="gap-2"
+        >
+          Suivant
+          <ChevronRight className="w-4 h-4" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function SalesTable({ 
+  salesData, 
+  loading, 
+  searchTerm, 
+  dateFrom, 
+  dateTo, 
+  onFetchSaleDetail, 
+  onPageChange,
+  router 
+}: SalesTableProps) {
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Historique des Ventes ({sales.length})</CardTitle>
+        <CardTitle>
+          Historique des Ventes ({salesData.totalCount})
+          {loading && <Loader2 className="w-4 h-4 animate-spin inline ml-2" />}
+        </CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="rounded-md border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>Client</TableHead>
-                <TableHead>Montant</TableHead>
-                <TableHead>Bénéfice</TableHead>
-                <TableHead>Statut</TableHead>
-                <TableHead>Marge</TableHead>
-                <TableHead className="w-[50px]"></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sales.map((sale) => {
-                const margin = ((sale.profit / sale.total_sell) * 100).toFixed(1)
-
-                return (
-                  <TableRow key={sale.id}>
-                    <TableCell>
-                      <div>
-                        <p className="font-medium">{new Date(sale.sale_date).toLocaleDateString("fr-FR")}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {new Date(sale.sale_date).toLocaleTimeString("fr-FR", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </p>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div>
-                        <p className="font-medium">{sale.client_name || "Client anonyme"}</p>
-                        {sale.client_phone && <p className="text-sm text-muted-foreground">{sale.client_phone}</p>}
-                      </div>
-                    </TableCell>
-                    <TableCell className="font-medium">{sale.total_sell.toLocaleString("fr-FR")} MAD</TableCell>
-                    <TableCell>
-                      <span className="font-medium text-green-600">+{sale.profit.toLocaleString("fr-FR")} MAD</span>
-                    </TableCell>
-                    <TableCell>{getStatusBadge(sale.status)}</TableCell>
-                    <TableCell>
-                      <span className="text-sm font-medium">{margin}%</span>
-                    </TableCell>
-                    <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon">
-                            <MoreHorizontal className="w-4 h-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem className="gap-2">
-                            <Eye className="w-4 h-4" />
-                            Voir détails
-                          </DropdownMenuItem>
-                          <DropdownMenuItem className="gap-2">
-                            <Printer className="w-4 h-4" />
-                            Imprimer facture
-                          </DropdownMenuItem>
-                          <DropdownMenuItem className="gap-2">
-                            <Edit className="w-4 h-4" />
-                            Modifier
-                          </DropdownMenuItem>
-                          <DropdownMenuItem className="gap-2 text-destructive">
-                            <Trash2 className="w-4 h-4" />
-                            Supprimer
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
-        </div>
-
-        {sales.length === 0 && (
-          <div className="text-center py-12">
-            <ShoppingCart className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-            <h3 className="text-lg font-medium text-foreground mb-2">Aucune vente enregistrée</h3>
-            <p className="text-muted-foreground mb-4">Commencez par enregistrer votre première vente.</p>
-            <Button className="gap-2">
-              <Plus className="w-4 h-4" />
-              Nouvelle vente
-            </Button>
+        {loading ? (
+          <div className="flex justify-center items-center py-12">
+            <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+            <span className="ml-2">Chargement des ventes...</span>
           </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse bg-white">
+                <thead>
+                  <tr className="border-b border-gray-200">
+                    <th className="text-left p-3 font-semibold text-gray-900">Date</th>
+                    <th className="text-left p-3 font-semibold text-gray-900">Client</th>
+                    <th className="text-left p-3 font-semibold text-gray-900">Montant</th>
+                    <th className="text-left p-3 font-semibold text-gray-900">Bénéfice</th>
+                    <th className="text-left p-3 font-semibold text-gray-900">Marge</th>
+                    <th className="text-left p-3 font-semibold text-gray-900 w-16">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {salesData.sales.map((sale: Sale) => {
+                    const margin = sale.totalSell ? ((sale.profit / sale.totalSell) * 100).toFixed(1) : '0';
+
+                    return (
+                      <tr key={sale.id} className="border-b border-gray-100 hover:bg-gray-50">
+                        <td className="p-3">
+                          <div>
+                            <p className="font-medium text-sm">{new Date(sale.date).toLocaleDateString("fr-FR")}</p>
+                            <p className="text-xs text-gray-600">
+                              {new Date(sale.date).toLocaleTimeString("fr-FR", {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </p>
+                          </div>
+                        </td>
+                        <td className="p-3">
+                          <div>
+                            <p className="font-medium text-sm">{sale.clientName || "Client anonyme"}</p>
+                            <p className="text-xs text-gray-600">{sale.items?.length || 0} article(s)</p>
+                          </div>
+                        </td>
+                        <td className="p-3 font-medium">{sale.totalSell?.toLocaleString("fr-FR")} MAD</td>
+                        <td className="p-3">
+                          <span className="font-medium text-green-600">+{sale.profit?.toLocaleString("fr-FR")} MAD</span>
+                        </td>
+                        <td className="p-3">
+                          <span className="text-sm font-medium">{margin}%</span>
+                        </td>
+                        <td className="p-3">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={async () => {
+                              await onFetchSaleDetail(sale.id);
+                            }}
+                            className="h-8 w-8"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {salesData.sales.length === 0 && !loading && (
+              <div className="text-center py-12">
+                <ShoppingCart className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                <h3 className="text-lg font-medium text-gray-900 mb-2">Aucune vente trouvée</h3>
+                <p className="text-gray-600 mb-4">
+                  {searchTerm || dateFrom || dateTo ?
+                    "Essayez de modifier vos filtres de recherche." :
+                    "Commencez par enregistrer votre première vente."
+                  }
+                </p>
+                {!searchTerm && !dateFrom && !dateTo && (
+                  <Button
+                    onClick={() => router.push('/ventes/nouvelle')}
+                    className="gap-2"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Nouvelle vente
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {/* Pagination */}
+            {salesData.totalPages > 1 && (
+              <div className="mt-6 pt-4 border-t">
+                <Pagination
+                  currentPage={salesData.currentPage}
+                  totalPages={salesData.totalPages}
+                  onPageChange={onPageChange}
+                  hasNextPage={salesData.hasNextPage}
+                  hasPrevPage={salesData.hasPrevPage}
+                />
+              </div>
+            )}
+          </>
         )}
       </CardContent>
     </Card>
